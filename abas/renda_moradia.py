@@ -11,28 +11,20 @@ from .comum import AZUL, SEQ, barras_h, grafico
 
 def mostrar(df, q):
     st.subheader("As unidades estão alcançando o público prioritário (baixa renda)?")
-    b, media = D.bullet(df)
-    fig = go.Figure()
-    for x0, x1, cor in [(0, 60, "#e8e7e3"), (60, 80, "#d6d5d0"), (80, 100, "#c3c2b7")]:
-        fig.add_vrect(x0=x0, x1=x1, fillcolor=cor, opacity=0.6, layer="below", line_width=0)
-    fig.add_trace(go.Bar(x=b["pct_baixa_renda"], y=b["sede"], orientation="h", width=0.45, marker_color=AZUL,
-                         customdata=b["respondentes"],
-                         hovertemplate="%{y}<br>%{x:.1f}% baixa renda<br>%{customdata} respondentes<extra></extra>"))
-    fig.add_vline(x=media, line_dash="dash", line_color="#0b0b0b",
+    t = D.renda_pc_100(df)
+    fig = px.bar(t, x="pct", y="sede", color="faixa_renda_per_capita", orientation="h",
+                 category_orders={"faixa_renda_per_capita": D.ORDEM_RENDA_PC},
+                 color_discrete_sequence=["#184f95", AZUL, "#86b6ef", "#e8e7e3"],
+                 labels={"pct": "%", "sede": "", "faixa_renda_per_capita": ""})
+    b, media = D.bullet(df)   # ordem crescente de % baixa renda: a maior fica no topo
+    fig.add_vline(x=media, line_dash="dash", line_color="#ff7f0e", line_width=2,
                   annotation_text=f"média {media:.1f}%".replace(".", ","), annotation_position="top")
-    fig.update_layout(xaxis=dict(range=[0, 100], title="% de inscritos com renda per capita até ½ SM"), showlegend=False)
-    grafico(fig, max(350, 24 * len(b) + 120))
-    st.caption("Faixas de fundo: abaixo de 60% · 60–80% · acima de 80%. Baixa renda = critério do CadÚnico "
-               "(Decreto 11.016/2022, art. 5º, II).")
-
-    with st.expander("Distribuição completa por unidade (faixas de renda per capita)"):
-        t = D.renda_pc_100(df)
-        fig = px.bar(t, x="pct", y="sede", color="faixa_renda_per_capita", orientation="h",
-                     category_orders={"faixa_renda_per_capita": D.ORDEM_RENDA_PC},
-                     color_discrete_sequence=["#184f95", AZUL, "#86b6ef", "#e8e7e3"],
-                     labels={"pct": "%", "sede": "", "faixa_renda_per_capita": ""})
-        fig.update_layout(barmode="stack", legend=dict(orientation="h", y=1.05))
-        grafico(fig, max(350, 24 * t["sede"].nunique() + 120))
+    fig.update_layout(barmode="stack", legend=dict(orientation="h", yanchor="bottom", y=1.06, x=0),
+                      yaxis=dict(categoryorder="array", categoryarray=list(b["sede"])))
+    grafico(fig, max(350, 24 * t["sede"].nunique() + 120))
+    st.caption("Baixa renda = as duas primeiras faixas (até ½ SM per capita), critério do CadÚnico "
+               "(Decreto 11.016/2022, art. 5º, II). Unidades ordenadas por % de baixa renda; a linha tracejada é "
+               "a média das unidades: se o 2º azul passa dela, a unidade está acima da média. ")
 
     c1, c2 = st.columns(2)
     with c1:
