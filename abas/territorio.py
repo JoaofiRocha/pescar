@@ -95,7 +95,8 @@ def mapa_territorio(df):
             location=[r.latitude, r.longitude], radius=3 + 32 * (r.inscritos / maior) ** 0.5,  # área ∝ inscritos
             color="#525252", weight=1, fill=True, fill_opacity=0.85,
             fill_color=_cor_de(cor, pct),
-            tooltip=f"<b>{r.cidade}</b> ({r.uf})<br>{r.inscritos} inscritos<br>% baixa renda: {_pct(pct)}",
+            tooltip=f"<b>{r.cidade}</b> ({r.uf})<br>{r.inscritos} inscritos<br>% baixa renda: "
+                    + (_pct(pct) if not pd.isna(pct) else f"menos de {D.MIN_INSCRITOS_BAIRRO} respostas de renda"),
         ).add_to(mapa)
     cor.add_to(mapa)
     col_mapa, col_barras = st.columns([3, 2])
@@ -104,7 +105,8 @@ def mapa_territorio(df):
                   returned_objects=["last_object_clicked"], on_change=clique_cidade)
     with col_barras:
         grafico(barras_territorio(mun, "cidade", cor, "Municípios com mais inscritos"), 560)
-    st.caption("Clique numa cidade para filtrar todas as abas (o filtro \"Cidade do inscrito\" na barra lateral "
+    st.caption(f"Cinza: cidade com menos de {D.MIN_INSCRITOS_BAIRRO} respostas de renda. "
+               "Clique numa cidade para filtrar todas as abas (o filtro \"Cidade do inscrito\" na barra lateral "
                "é atualizado); clique de novo para tirar.")
     sem_coord = mun["latitude"].isna().sum()
     if sem_coord:

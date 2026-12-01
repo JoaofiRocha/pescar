@@ -339,6 +339,11 @@ def territorio_municipios(df) -> pd.DataFrame:
     d = df[~df["cidade"].isin(ROTULOS) & df["cidade"].ne("")]
     g = d.groupby(["cidade", "uf"]).size().reset_index(name="inscritos")
     g = g.merge(pct_baixa_renda_por_local(df, "cidade"), on="cidade", how="left")
+    # mesma regra dos bairros (DECISOES.md 7.2.72): com menos de MIN_INSCRITOS_BAIRRO respostas de renda, sem cor
+    q = base_questionario(df)
+    resp = q[q["faixa_renda_per_capita"].isin(ORDEM_RENDA_PC)].groupby("cidade").size().rename("respondentes")
+    g = g.merge(resp, on="cidade", how="left")
+    g.loc[g["respondentes"].fillna(0) < MIN_INSCRITOS_BAIRRO, "pct_baixa_renda"] = float("nan")
     g["k"] = g["cidade"].map(chave)
     g["codigo_uf"] = g["uf"].map(UF_CODIGO)
     return g.merge(_coordenadas_municipios(), on=["k", "codigo_uf"], how="left").drop(columns=["k", "nome"])
