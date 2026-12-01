@@ -6,7 +6,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from pipeline import dashboard_dados as D
-from .comum import AZUL, SEQ, barras_h, grafico
+from . import frases
+from .comum import AZUL, SEQ, barras_h, grafico, resposta
 
 
 def mostrar(df, q):
@@ -19,6 +20,7 @@ def mostrar(df, q):
 
     st.subheader("Quais unidades atraem mais inscritos, e com que faixa etária?")
     t = D.treemap(df)
+    resposta(frases.unidades, t)
     fig = px.treemap(t, path=[px.Constant("Todas as unidades"), "sede", "faixa_etaria"], values="inscritos",
                      color="pct_baixa_renda", color_continuous_scale=SEQ, range_color=[50, 100],
                      labels={"pct_baixa_renda": "% baixa renda"})
@@ -28,6 +30,7 @@ def mostrar(df, q):
     st.subheader("Por quais canais os jovens chegam ao Pescar?")
     col1, col2 = st.columns([2, 1])
     mat = D.canais(df)
+    resposta(frases.canais, D.canais_total(df))
     with col1:
         fig = px.imshow(mat, text_auto=".0f", aspect="auto", color_continuous_scale=SEQ,
                         labels=dict(x="Canal", y="Unidade", color="% citou"))
@@ -41,6 +44,7 @@ def mostrar(df, q):
         st.info("Selecione dois anos para comparar.")
     else:
         a, b = comp["ano_a"].iat[0], comp["ano_b"].iat[0]
+        resposta(frases.anos, comp)
         xs, ys = [], []
         for _, r in comp.iterrows():
             xs += [r["inscritos_a"], r["inscritos_b"], None]

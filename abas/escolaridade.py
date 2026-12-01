@@ -6,12 +6,14 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from pipeline import dashboard_dados as D
-from .comum import AZUL, SEQ, barras_h, grafico
+from . import frases
+from .comum import AZUL, SEQ, barras_h, grafico, resposta
 
 
 def mostrar(df, q):
     st.subheader("Em que etapa escolar estão os inscritos, e há distorção idade-série?")
     nos, links = D.sankey(df)
+    resposta(frases.escolaridade, links)
     fig = go.Figure(go.Sankey(
         node=dict(label=nos, pad=18, thickness=16, color=AZUL),
         link=dict(source=links["s"], target=links["t"], value=links["valor"], color="rgba(42,120,214,0.25)"),

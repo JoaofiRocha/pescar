@@ -6,7 +6,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from pipeline import dashboard_dados as D
-from .comum import grafico
+from . import frases
+from .comum import grafico, pc, resposta
 
 # Mapas em folium (Leaflet): o Leaflet não usa WebGL, então funciona no Safari — os mapas WebGL do
 # Plotly (scatter_map/choropleth_map) ficam em branco nele (DECISOES.md 7.2.56).
@@ -158,4 +159,6 @@ def geo_bairros_poa():
 
 def mostrar(df, q):
     st.subheader("De onde vêm os inscritos, e onde se concentra a baixa renda?")
+    mun = D.territorio_municipios(df)
+    resposta(frases.territorio, mun, D.territorio_bairros(df)[0])
     mapa_territorio(df)

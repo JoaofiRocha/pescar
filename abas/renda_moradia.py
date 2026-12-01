@@ -6,17 +6,19 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from pipeline import dashboard_dados as D
-from .comum import AZUL, SEQ, barras_h, grafico
+from . import frases
+from .comum import AZUL, SEQ, barras_h, grafico, resposta
 
 
 def mostrar(df, q):
     st.subheader("As unidades estão alcançando o público prioritário (baixa renda)?")
     t = D.renda_pc_100(df)
+    b, media = D.bullet(df)   # ordem crescente de % baixa renda: a maior fica no topo
+    resposta(frases.renda, b, media, t)
     fig = px.bar(t, x="pct", y="sede", color="faixa_renda_per_capita", orientation="h",
                  category_orders={"faixa_renda_per_capita": D.ORDEM_RENDA_PC},
                  color_discrete_sequence=["#184f95", AZUL, "#86b6ef", "#e8e7e3"],
                  labels={"pct": "%", "sede": "", "faixa_renda_per_capita": ""})
-    b, media = D.bullet(df)   # ordem crescente de % baixa renda: a maior fica no topo
     fig.add_vline(x=media, line_dash="dash", line_color="#ff7f0e", line_width=2,
                   annotation_text=f"média {media:.1f}%".replace(".", ","), annotation_position="top")
     fig.update_layout(barmode="stack", legend=dict(orientation="h", yanchor="bottom", y=1.06, x=0),

@@ -9,7 +9,7 @@ enviados pela barra lateral: o pipeline roda e o dashboard se atualiza.
 """
 import streamlit as st
 
-from abas import comum, escolaridade, experiencia, perfil, renda_moradia, territorio, visao_geral
+from abas import comum, frases, escolaridade, experiencia, perfil, renda_moradia, territorio, visao_geral
 from pipeline import config as C
 from pipeline import dashboard_dados as D
 
@@ -68,6 +68,8 @@ if df.empty:
 st.title("Projeto Pescar — inscritos")
 st.caption(f"{len(df):,} inscritos · {df['sede'].nunique()} unidades · as abas do questionário usam os "
            f"{len(q):,} que responderam o socioeconômico".replace(",", "."))
+
+comum.resposta(frases.abertura, df)
 
 abas = st.tabs(["Visão geral", "Perfil do jovem", "Renda e moradia", "Escolaridade", "Experiência", "Território"])
 for aba, modulo in zip(abas, [visao_geral, perfil, renda_moradia, escolaridade, experiencia, territorio]):

@@ -6,7 +6,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from pipeline import dashboard_dados as D
-from .comum import AZUL, SEQ, barras_h, grafico
+from . import frases
+from .comum import AZUL, SEQ, barras_h, grafico, resposta
 
 
 def mostrar(df, q):
@@ -17,6 +18,7 @@ def mostrar(df, q):
     if s.empty:
         st.info("Sem dados de experiência com esses filtros.")
     else:
+        resposta(frases.experiencia, s, com_inf)
         fig = px.sunburst(s, path=[c for c in s.columns if c != "inscritos"], values="inscritos",
                           color_discrete_sequence=[AZUL, "#86b6ef", "#184f95", "#c3c2b7"])
         fig.update_traces(insidetextorientation="radial",
@@ -25,6 +27,7 @@ def mostrar(df, q):
 
     st.subheader("Quais cursos os jovens já fizeram?")
     cont, _ = D.cursos(df)
+    resposta(frases.cursos, cont)
     grafico(barras_h(cont, x="inscritos", y="area", sufixo="", titulo="Cursos já feitos, por área"), 420)
     st.info("Planejado: **nuvem de palavras** com os nomes dos cursos escritos pelos jovens, ao lado das barras, "
             "como ilustração (o tamanho da palavra é difícil de comparar; a análise fica nas barras).")

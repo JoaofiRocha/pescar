@@ -6,11 +6,13 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from pipeline import dashboard_dados as D
-from .comum import AZUL, SEQ, barras_h, grafico
+from . import frases
+from .comum import AZUL, SEQ, barras_h, grafico, resposta
 
 
 def mostrar(df, q):
     st.subheader("Qual é o perfil típico de quem se inscreve?")
+    resposta(frases.perfil_tipico, df, q)
     c = st.columns(3)
     paineis = [("Sexo", df["sexo"], None), ("Raça/cor", df["raca"], None),
                ("Faixa etária na inscrição", df["faixa_etaria"], D.ORDEM_FAIXA_ETARIA),
@@ -24,6 +26,7 @@ def mostrar(df, q):
 
     st.subheader("O perfil muda de uma unidade para outra?")
     pct, diff = D.heatmap_perfil(df)
+    resposta(frases.perfil_unidades, pct)
     ordenar_por = st.selectbox("Ordenar unidades por", list(pct.columns), index=3)
     ordem = pct.sort_values(ordenar_por, ascending=False).index
     pct, diff = pct.loc[ordem], diff.loc[ordem]
@@ -35,9 +38,10 @@ def mostrar(df, q):
     st.caption("Cor = diferença em pontos percentuais para a média de todas as unidades; o número é o % da unidade.")
 
     st.subheader("Quantos inscritos têm deficiência, e de que tipo?")
-    c1, c2 = st.columns([1, 2])
     td = df["tem_deficiencia"]
-    pct_def = (td == "Sim").sum() / td.isin(["Sim", "Não"]).sum() * 100
+    pct_def = (td == "Sim").sum() / max(td.isin(["Sim", "Não"]).sum(), 1) * 100
+    resposta(frases.deficiencia, df)
+    c1, c2 = st.columns([1, 2])
     c1.metric("Com deficiência", f"{pct_def:.1f}%".replace(".", ","), f"{(td == 'Sim').sum()} inscritos", delta_color="off")
     with c2:
         grafico(barras_h(D.contagem(df["tipo_deficiencia"]), x="inscritos", sufixo=""), 260)
