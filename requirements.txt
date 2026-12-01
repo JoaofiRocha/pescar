@@ -4,4 +4,4 @@ matplotlib>=3.7
 plotly>=5.18
 streamlit>=1.32
 folium>=0.17
-streamlit-folium>=0.22
+streamlit-folium>=0.22  # só para relatorio/exportar_figuras.py

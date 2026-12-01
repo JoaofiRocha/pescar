@@ -26,6 +26,8 @@ def dados():
 # Barra lateral: novos arquivos + filtros globais
 # ---------------------------------------------------------------------------
 with st.sidebar:
+    # logo no topo esquerdo, com fundo claro para ler também no tema escuro (DECISOES.md 7.2.71)
+    st.image("assets/logo_pescar_card.png", width="stretch")
     st.header("Dados")
     novos = st.file_uploader("Enviar planilhas de inscritos (.xlsx)", type=["xlsx"], accept_multiple_files=True,
                              help="Nome no padrão 'Unidade AAAA.xlsx'. Unidade já existente é substituída.")

@@ -65,11 +65,16 @@ PERFIS = {
     "Mulher": ("sexo", lambda d: d["sexo"].eq("F")),
     "Homem": ("sexo", lambda d: d["sexo"].eq("M")),
     "Pretos e pardos": ("raca", lambda d: d["raca"].isin(["Preta", "Parda"])),
+    "Brancos": ("raca", lambda d: d["raca"].eq("Branca")),
+    "Indígenas": ("raca", lambda d: d["raca"].eq("Indígena")),
     "Baixa renda (até ½ SM per capita)": ("renda", lambda d: d["faixa_renda_per_capita"].isin(BAIXA_RENDA)),
     "Recebe programa social (ex.: Bolsa Família)*": ("programa", lambda d: d["programa_transferencia_renda"].eq("Sim")),
     "Pessoa com deficiência": ("deficiencia", lambda d: d["tem_deficiencia"].eq("Sim")),
     "Estuda atualmente": ("estuda", lambda d: d["estuda_atualmente"].eq("Sim")),
     "Não estuda": ("estuda", lambda d: d["estuda_atualmente"].eq("Não")),
+    "Estuda de manhã": ("turno", lambda d: d["horario_aulas"].eq("Manhã")),
+    "Estuda à tarde": ("turno", lambda d: d["horario_aulas"].eq("Tarde")),
+    "Estuda à noite": ("turno", lambda d: d["horario_aulas"].eq("Noite")),
     "Escola pública (estadual, municipal ou federal)*": (
         "escola", lambda d: d["tipo_escola"].isin(["Estadual", "Municipal", "Federal"])),
     "Já trabalhou (carteira, estágio, informal ou aprendiz)": (
@@ -77,8 +82,17 @@ PERFIS = {
         | d["jovem_aprendiz"].eq("Sim")),
     "Nunca trabalhou": ("trabalho", lambda d: d["trabalhou_carteira_estagio"].eq("Não")
                         & ~d["trabalho_informal"].eq("Sim") & ~d["jovem_aprendiz"].eq("Sim")),
+    "Já foi jovem aprendiz": ("aprendiz", lambda d: d["jovem_aprendiz"].eq("Sim")),
+    "Já fez curso profissionalizante": ("curso", lambda d: d["curso_profissionalizante"].eq("Sim")),
+    "Quer fazer cursos curtos": ("interesse", lambda d: d["interesse_cursos_curtos"].eq("Sim")),
+    "Mora em casa própria": ("moradia", lambda d: d["moradia_tipo"].eq("Própria")),
+    "Mora de aluguel": ("moradia", lambda d: d["moradia_tipo"].eq("Alugada")),
+    "Mora em ocupação ou abrigo": ("moradia", lambda d: d["moradia_tipo"].isin(["Ocupação/Invasão", "Instituição/Abrigo"])),
+    "Casa com 5 pessoas ou mais": (   # pessoas_moram não conta o jovem
+        "casa", lambda d: pd.to_numeric(d["pessoas_moram"], errors="coerce").ge(4)),
     "Já participou de outra unidade*": ("outra_unidade", lambda d: d["participou_outra_unidade"].eq("Sim")),
     "Até 17 anos": ("idade", lambda d: d["faixa_etaria"].isin(["Até 15", "16–17"])),
+    "18 anos ou mais": ("idade", lambda d: d["faixa_etaria"].isin(["18–19", "20–24", "25 ou mais"])),
 }
 
 
