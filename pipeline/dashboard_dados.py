@@ -60,7 +60,40 @@ def carregar(caminho=None) -> pd.DataFrame:
     return df
 
 
-def filtrar(df, anos=None, unidades=None, cidades=None, colunas_qtd=None) -> pd.DataFrame:
+# Filtro "Perfil do jovem" (DECISOES.md 7.2.58): nome -> (grupo, regra). Mesmo grupo = OU; grupos diferentes = E.
+PERFIS = {
+    "Mulher": ("sexo", lambda d: d["sexo"].eq("F")),
+    "Homem": ("sexo", lambda d: d["sexo"].eq("M")),
+    "Pretos e pardos": ("raca", lambda d: d["raca"].isin(["Preta", "Parda"])),
+    "Baixa renda (até ½ SM per capita)": ("renda", lambda d: d["faixa_renda_per_capita"].isin(BAIXA_RENDA)),
+    "Recebe programa social (ex.: Bolsa Família)*": ("programa", lambda d: d["programa_transferencia_renda"].eq("Sim")),
+    "Pessoa com deficiência": ("deficiencia", lambda d: d["tem_deficiencia"].eq("Sim")),
+    "Estuda atualmente": ("estuda", lambda d: d["estuda_atualmente"].eq("Sim")),
+    "Não estuda": ("estuda", lambda d: d["estuda_atualmente"].eq("Não")),
+    "Escola pública (estadual, municipal ou federal)*": (
+        "escola", lambda d: d["tipo_escola"].isin(["Estadual", "Municipal", "Federal"])),
+    "Já trabalhou (carteira, estágio, informal ou aprendiz)": (
+        "trabalho", lambda d: d["trabalhou_carteira_estagio"].eq("Sim") | d["trabalho_informal"].eq("Sim")
+        | d["jovem_aprendiz"].eq("Sim")),
+    "Nunca trabalhou": ("trabalho", lambda d: d["trabalhou_carteira_estagio"].eq("Não")
+                        & ~d["trabalho_informal"].eq("Sim") & ~d["jovem_aprendiz"].eq("Sim")),
+    "Já participou de outra unidade*": ("outra_unidade", lambda d: d["participou_outra_unidade"].eq("Sim")),
+    "Até 17 anos": ("idade", lambda d: d["faixa_etaria"].isin(["Até 15", "16–17"])),
+}
+
+
+def filtro_perfil(df, perfis) -> pd.Series:
+    m = pd.Series(True, index=df.index)
+    grupos = {}
+    for p in perfis or []:
+        grupo, regra = PERFIS[p]
+        grupos[grupo] = grupos.get(grupo, pd.Series(False, index=df.index)) | regra(df)
+    for g in grupos.values():
+        m &= g
+    return m
+
+
+def filtrar(df, anos=None, unidades=None, cidades=None, colunas_qtd=None, perfis=None) -> pd.DataFrame:
     m = pd.Series(True, index=df.index)
     if anos:
         m &= df["ano"].isin([str(a) for a in anos])
@@ -70,6 +103,8 @@ def filtrar(df, anos=None, unidades=None, cidades=None, colunas_qtd=None) -> pd.
         m &= df["cidade"].isin(cidades)
     if colunas_qtd:
         m &= df["colunasQuantidade"].isin(colunas_qtd)
+    if perfis:
+        m &= filtro_perfil(df, perfis)
     return df[m]
 
 
@@ -270,15 +305,44 @@ def pct_baixa_renda_por_local(df, nivel) -> pd.DataFrame:
         lambda s: round(s.isin(BAIXA_RENDA).mean() * 100, 1)).rename("pct_baixa_renda").reset_index()
 
 
+UF_CODIGO = {"RO": 11, "AC": 12, "AM": 13, "RR": 14, "PA": 15, "AP": 16, "TO": 17, "MA": 21, "PI": 22,
+             "CE": 23, "RN": 24, "PB": 25, "PE": 26, "AL": 27, "SE": 28, "BA": 29, "MG": 31, "ES": 32,
+             "RJ": 33, "SP": 35, "PR": 41, "SC": 42, "RS": 43, "MS": 50, "MT": 51, "GO": 52, "DF": 53}
+MIN_INSCRITOS_BAIRRO = 10   # DECISOES.md 7.2.54: abaixo disso o % de baixa renda fica sem cor
+
+
+def _coordenadas_municipios() -> pd.DataFrame:
+    from .territorio import ARQ_MUNICIPIOS, chave
+    m = pd.read_csv(ARQ_MUNICIPIOS, usecols=["nome", "latitude", "longitude", "codigo_uf"])
+    m["k"] = m["nome"].map(chave)
+    return m
+
+
 def territorio_municipios(df) -> pd.DataFrame:
-    """Uma linha por município: inscritos e % de baixa renda (para o mapa de símbolos proporcionais)."""
+    """Uma linha por município: inscritos, % de baixa renda e coordenadas (mapa de símbolos proporcionais).
+    Municípios sem coordenada (nome digitado que não existe no IBGE) ficam com latitude vazia."""
+    from .territorio import chave
     d = df[~df["cidade"].isin(ROTULOS) & df["cidade"].ne("")]
     g = d.groupby(["cidade", "uf"]).size().reset_index(name="inscritos")
-    return g.merge(pct_baixa_renda_por_local(df, "cidade"), on="cidade", how="left")
+    g = g.merge(pct_baixa_renda_por_local(df, "cidade"), on="cidade", how="left")
+    g["k"] = g["cidade"].map(chave)
+    g["codigo_uf"] = g["uf"].map(UF_CODIGO)
+    return g.merge(_coordenadas_municipios(), on=["k", "codigo_uf"], how="left").drop(columns=["k", "nome"])
 
 
-def territorio_bairros(df, cidade="Porto Alegre") -> pd.DataFrame:
-    """Uma linha por bairro da cidade: inscritos e % de baixa renda (para o coroplético de Porto Alegre)."""
-    d = df[df["cidade"].eq(cidade)]
-    g = d[~d["bairro"].isin(ROTULOS) & d["bairro"].ne("")].groupby("bairro").size().reset_index(name="inscritos")
-    return g.merge(pct_baixa_renda_por_local(d, "bairro"), on="bairro", how="left")
+def territorio_bairros(df) -> tuple[pd.DataFrame, int]:
+    """Bairros oficiais de Porto Alegre (coluna bairro_poa): inscritos e % de baixa renda.
+    % só para bairros com MIN_INSCRITOS_BAIRRO ou mais respondentes da renda. Devolve também
+    quantos inscritos de POA ficaram 'Não identificado'."""
+    from .territorio import NAO_IDENTIFICADO
+    d = df[df["cidade"].eq("Porto Alegre")]
+    nao_ident = int(d["bairro_poa"].eq(NAO_IDENTIFICADO).sum())
+    d = d[~d["bairro_poa"].isin(ROTULOS | {NAO_IDENTIFICADO}) & d["bairro_poa"].ne("")]
+    g = d.groupby("bairro_poa").size().reset_index(name="inscritos")
+    q = base_questionario(d)
+    r = q[q["faixa_renda_per_capita"].isin(ORDEM_RENDA_PC)]
+    pct = r.groupby("bairro_poa")["faixa_renda_per_capita"].agg(
+        respondentes="size", pct_baixa_renda=lambda s: round(s.isin(BAIXA_RENDA).mean() * 100, 1)).reset_index()
+    g = g.merge(pct, on="bairro_poa", how="left")
+    g.loc[g["respondentes"].fillna(0) < MIN_INSCRITOS_BAIRRO, "pct_baixa_renda"] = float("nan")
+    return g, nao_ident

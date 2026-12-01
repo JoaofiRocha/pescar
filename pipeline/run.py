@@ -20,6 +20,7 @@ from .outliers import tratar_outliers, resumo_ajustes
 from .consistencia import colunas_quantidade_por_linha, remover_duplicadas
 from .ingestao import COLUNAS_MODELO
 from .metricas import calcular_metricas
+from .territorio import adicionar_bairro_poa
 
 
 def executar(verbose: bool = True) -> pd.DataFrame:
@@ -42,6 +43,7 @@ def executar(verbose: bool = True) -> pd.DataFrame:
 
     # Etapa 6 — novas métricas
     tabela = calcular_metricas(tabela, log)
+    tabela = adicionar_bairro_poa(tabela, log)   # DECISOES.md 7.2.54
 
     # Persistência
     tabela.to_csv(C.ARQ_INSCRITOS, index=False, encoding=C.CSV_ENCODING)

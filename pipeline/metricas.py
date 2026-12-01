@@ -38,8 +38,8 @@ def calcular_metricas(df: pd.DataFrame, log: list) -> pd.DataFrame:
     idade = pd.to_numeric(df["idade_inscricao"], errors="coerce")
     df.insert(df.columns.get_loc("idade_inscricao") + 1, "faixa_etaria", idade.map(faixa_etaria))
 
-    renda = df["renda_familiar"].map(lambda v: np.nan if v == C.SEM_COLUNA else numero_br(v))
-    moram = df["pessoas_moram"].map(lambda v: np.nan if v == C.SEM_COLUNA else numero_br(v))
+    renda = df["renda_familiar"].map(lambda v: np.nan if v is pd.NA or v == C.SEM_COLUNA else numero_br(v))
+    moram = df["pessoas_moram"].map(lambda v: np.nan if v is pd.NA or v == C.SEM_COLUNA else numero_br(v))
     valido = df["linha_deslocada"].eq("Não")
     per_capita = (renda / (moram + 1)).where(valido)
 

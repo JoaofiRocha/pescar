@@ -6,3 +6,5 @@ dados/backup/
 dados/quarentena/
 dados/processado/
 !dados/entrada/.gitkeep
+
+.claude
