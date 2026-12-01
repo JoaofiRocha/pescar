@@ -42,6 +42,32 @@ with st.sidebar:
         st.success(f"{len(novos)} arquivo(s) processado(s).")
         st.rerun()
 
+    # Remover planilhas já enviadas (DECISOES.md 7.2.73): vão para dados/backup/, não são apagadas
+    enviados = sorted(p.name for p in C.PASTA_BRUTOS.glob("*.xls*")) if C.PASTA_BRUTOS.exists() else []
+    if enviados:
+        with st.expander(f"Remover planilhas enviadas ({len(enviados)})"):
+            tirar = st.multiselect("Planilhas a remover", enviados, placeholder="Escolha uma ou mais",
+                                   help="A unidade e o ano saem de todas as abas. O arquivo vai para "
+                                        "dados/backup/ e pode voltar enviando-o de novo.")
+            if tirar:
+                if len(tirar) == len(enviados):
+                    st.warning("Todas as planilhas serão removidas: o painel fica vazio até um novo envio.")
+                confirma = st.checkbox(f"Confirmo remover {len(tirar)} planilha(s) e reprocessar")
+                if st.button("Remover e reprocessar", type="primary", disabled=not confirma):
+                    from pipeline.ingestao import remover_vigentes
+                    from pipeline.run import executar
+                    removidos = remover_vigentes(tirar)
+                    if any(C.PASTA_BRUTOS.glob("*.xls*")):
+                        with st.spinner("Rodando o pré-processamento…"):
+                            executar(verbose=False)
+                    else:   # nada sobrou: sem tabela, o painel volta a pedir o envio de planilhas
+                        C.ARQ_INSCRITOS.unlink(missing_ok=True)
+                    st.cache_data.clear()
+                    st.session_state["_removidos"] = removidos
+                    st.rerun()
+    if st.session_state.get("_removidos"):
+        st.success(f"Removida(s): {', '.join(st.session_state.pop('_removidos'))}. Arquivos guardados em dados/backup/.")
+
     if not C.ARQ_INSCRITOS.exists():
         st.warning("Tabela ainda não gerada. Envie os arquivos acima ou rode `python -m pipeline.run`.")
         st.stop()

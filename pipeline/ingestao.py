@@ -227,3 +227,27 @@ def ingerir():
 
     tabela = pd.concat(partes, ignore_index=True) if partes else pd.DataFrame(columns=COLUNAS_ID + COLUNAS_MODELO)
     return tabela, log, registro
+
+
+def remover_vigentes(nomes) -> list:
+    """Tira planilhas já enviadas da tabela (DECISOES.md 7.2.73): o arquivo sai de dados/brutos/ e vai para
+    dados/backup/ (nada é apagado; para voltar, basta enviá-lo de novo) e a remoção entra no manifesto.
+    Depois disso é preciso rodar o pipeline, que reconstrói a tabela só com os arquivos que ficaram."""
+    preparar_pastas()
+    agora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    carimbo = datetime.now().strftime("%Y%m%d-%H%M%S")
+    registro = []
+    for nome in nomes:
+        p = C.PASTA_BRUTOS / Path(nome).name          # só o nome: nunca sai de dados/brutos/
+        if not p.is_file():
+            continue
+        info = identificar_sede(p.name)
+        destino = C.PASTA_BACKUP / f"{carimbo}__removido__{p.name}"
+        h = hash_arquivo(p)
+        shutil.move(str(p), destino)
+        registro.append([agora, p.name, info[0] if info else "", h, "", "removido", f"arquivo em backup/{destino.name}"])
+    if registro:
+        manifesto = carregar_manifesto()
+        manifesto = pd.concat([manifesto, pd.DataFrame(registro, columns=COLS_MANIFESTO)], ignore_index=True)
+        manifesto.to_csv(C.ARQ_MANIFESTO, index=False, encoding=C.CSV_ENCODING)
+    return [r[1] for r in registro]
