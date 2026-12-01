@@ -37,7 +37,7 @@ def mostrar(df, q):
     grafico(fig, max(350, 24 * len(pct) + 120))
     st.caption("Cor = diferença em pontos percentuais para a média de todas as unidades; o número é o % da unidade.")
 
-    st.subheader("Quantos inscritos têm deficiência, e de que tipo?")
+    st.subheader("Quantas pessoas com deficiência se inscreveram?")
     td = df["tem_deficiencia"]
     pct_def = (td == "Sim").sum() / max(td.isin(["Sim", "Não"]).sum(), 1) * 100
     resposta(frases.deficiencia, df)
