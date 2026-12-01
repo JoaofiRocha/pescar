@@ -1,0 +1,284 @@
+# -*- coding: utf-8 -*-
+"""
+Preparação dos dados de cada visualização do dashboard (DECISOES.md 7.2.50, 7.2.51).
+
+Funções puras sobre a tabela final (dados/processado/inscritos.csv): recebem o DataFrame
+já filtrado e devolvem tabelas prontas para o gráfico. Ficam separadas do app para poderem
+ser testadas sem Streamlit/Plotly.
+"""
+import re
+import unicodedata
+
+import numpy as np
+import pandas as pd
+
+from . import config as C
+
+ROTULOS = {C.SEM_COLUNA, C.NAO_RESPONDEU, C.NAO_SE_APLICA, C.NAO_INFORMADO}
+BAIXA_RENDA = ["Até R$ 218 (extrema pobreza)", "Até ½ SM (baixa renda)"]
+ORDEM_RENDA_PC = ["Até R$ 218 (extrema pobreza)", "Até ½ SM (baixa renda)", "½ a 1 SM", "Acima de 1 SM"]
+ORDEM_FAIXA_ETARIA = [r for _, _, r in C.FAIXAS_ETARIAS]
+ORDEM_FAIXA_RENDA = ["Até 1 SM", "1 a 2 SM", "2 a 3 SM", "3 a 5 SM", "Acima de 5 SM"]
+
+CANAIS = {
+    "conheceu_amigos": "Amigos", "conheceu_parentes": "Parentes", "conheceu_ex_participante": "Ex-participante",
+    "conheceu_escola": "Escola", "conheceu_site": "Site", "conheceu_facebook": "Facebook",
+    "conheceu_cras": "CRAS", "conheceu_creas": "CREAS", "conheceu_jornal": "Jornal",
+    "conheceu_filho_funcionario": "Filho de funcionário", "conheceu_outros": "Outros",
+}
+
+ETAPAS = {
+    "5º Ano do Ensino Fundamental": "Fundamental até 8º", "6º Ano do Ensino Fundamental": "Fundamental até 8º",
+    "7º Ano do Ensino Fundamental": "Fundamental até 8º", "8º Ano do Ensino Fundamental": "Fundamental até 8º",
+    "9º Ano do Ensino Fundamental": "9º ano", "1º Ano do Ensino Médio": "EM 1º ano",
+    "2º Ano do Ensino Médio": "EM 2º ano", "3º Ano do Ensino Médio": "EM 3º ano",
+    "Ensino Médio Concluído": "EM concluído", "EJA Ensino Fundamental": "EJA", "EJA Ensino Médio": "EJA",
+}
+ORDEM_ETAPAS = ["Fundamental até 8º", "9º ano", "EM 1º ano", "EM 2º ano", "EM 3º ano", "EM concluído", "EJA"]
+
+# Áreas dos cursos já feitos: palavra-chave (sem acento, minúscula) -> área
+AREAS_CURSO = [
+    ("Informática e TI", r"informat|computa|programa|excel|word|office|power ?point|digita|robotica|\bti\b|tecnologia|web|design|canva|internet|hardware|redes"),
+    ("Administração e escritório", r"administra|admnistr|\badm\b|auxiliar admin|assistente admin|secretari|recepc|contab|financ|logistic|rh\b|recursos humanos|gestao|escritorio"),
+    ("Idiomas", r"ingles|espanhol|idioma|lingua|frances|alemao"),
+    ("Vendas e atendimento", r"venda|atendimento|comercio|marketing|caixa|varejo"),
+    ("Saúde e cuidado", r"saude|enferm|primeiros socorros|cuidador|farmac|socorr|estetica|massag"),
+    ("Indústria e manutenção", r"mecanic|eletric|eletron|solda|industri|manutenc|torn|automotiv|refrigera|construc|nr ?\d"),
+    ("Beleza", r"cabelei|manicure|maquia|barbe|sobrancelha|unha"),
+    ("Alimentação", r"cozinh|confeit|padar|gastronom|culinari|aliment|garcom|barista"),
+    ("Jovem aprendiz / qualificação geral", r"jovem aprendiz|aprendiz|primeiro emprego|senac|senai|qualifica|profissionaliz"),
+]
+
+
+# ---------------------------------------------------------------------------
+def carregar(caminho=None) -> pd.DataFrame:
+    caminho = caminho or C.ARQ_INSCRITOS
+    df = pd.read_csv(caminho, dtype=str, keep_default_na=False, encoding=C.CSV_ENCODING)
+    for col in ["idade_inscricao", "pessoas_moram", "renda_familiar", "renda_per_capita"] + \
+               ["criancas_0_3", "criancas_4_12", "adolescentes_13_18", "idosos_65_mais", "pessoas_deficiencia_casa"]:
+        df[col + "_num"] = pd.to_numeric(df[col].where(~df[col].isin(ROTULOS | {""})), errors="coerce")
+    return df
+
+
+def filtrar(df, anos=None, unidades=None, cidades=None, colunas_qtd=None) -> pd.DataFrame:
+    m = pd.Series(True, index=df.index)
+    if anos:
+        m &= df["ano"].isin([str(a) for a in anos])
+    if unidades:
+        m &= df["sede"].isin(unidades)
+    if cidades:
+        m &= df["cidade"].isin(cidades)
+    if colunas_qtd:
+        m &= df["colunasQuantidade"].isin(colunas_qtd)
+    return df[m]
+
+
+def base_questionario(df) -> pd.DataFrame:
+    """Quem respondeu o socioeconômico e não está em linha deslocada (DECISOES.md 7.2.33)."""
+    return df[df["respondeu_socioeconomico"].eq("Sim") & df["linha_deslocada"].eq("Não")]
+
+
+def validos(s: pd.Series) -> pd.Series:
+    return s[~s.isin(ROTULOS) & s.ne("")]
+
+
+def contagem(s: pd.Series, ordem=None) -> pd.DataFrame:
+    vc = validos(s).value_counts()
+    if ordem:
+        vc = vc.reindex([o for o in ordem if o in vc.index])
+    out = vc.rename_axis("categoria").reset_index(name="inscritos")
+    out["pct"] = (out["inscritos"] / out["inscritos"].sum() * 100).round(1)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Aba 0 — Visão geral / Unidades
+# ---------------------------------------------------------------------------
+def kpis(df) -> dict:
+    q = base_questionario(df)
+    rpc = validos(q["faixa_renda_per_capita"])
+    return {
+        "inscritos": len(df),
+        "unidades": df["sede"].nunique(),
+        "idade_mediana": float(df["idade_inscricao_num"].median()) if len(df) else np.nan,
+        "pct_mulheres": round((df["sexo"] == "F").mean() * 100, 1) if len(df) else np.nan,
+        "pct_baixa_renda": round(rpc.isin(BAIXA_RENDA).mean() * 100, 1) if len(rpc) else np.nan,
+    }
+
+
+def pct_baixa_renda_por_unidade(df) -> pd.DataFrame:
+    q = base_questionario(df)
+    r = q[q["faixa_renda_per_capita"].isin(ORDEM_RENDA_PC)]
+    g = r.groupby("sede")["faixa_renda_per_capita"].agg(
+        pct_baixa_renda=lambda s: s.isin(BAIXA_RENDA).mean() * 100, respondentes="size").reset_index()
+    g["pct_baixa_renda"] = g["pct_baixa_renda"].round(1)
+    return g
+
+
+def treemap(df) -> pd.DataFrame:
+    t = df.groupby(["sede", "faixa_etaria"]).size().reset_index(name="inscritos")
+    return t.merge(pct_baixa_renda_por_unidade(df)[["sede", "pct_baixa_renda"]], on="sede", how="left")
+
+
+def canais(df) -> pd.DataFrame:
+    """Matriz unidade × canal com o % de inscritos (que responderam como conheceu) que citou o canal."""
+    q = df[df["conheceu_amigos"].isin(["Sim", "Não"])]
+    mat = q.groupby("sede")[list(CANAIS)].agg(lambda s: (s == "Sim").mean() * 100).round(1)
+    mat = mat.rename(columns=CANAIS)
+    geral = mat.mean().sort_values(ascending=False)
+    return mat[geral.index].sort_values(geral.index[0], ascending=False)
+
+
+def canais_total(df) -> pd.DataFrame:
+    q = df[df["conheceu_amigos"].isin(["Sim", "Não"])]
+    s = pd.Series({nome: (q[c] == "Sim").mean() * 100 for c, nome in CANAIS.items()}).round(1)
+    return s.sort_values().rename_axis("canal").reset_index(name="pct")
+
+
+def comparacao_anos(df) -> pd.DataFrame:
+    """Unidades presentes nos dois anos mais recentes: inscritos em cada ano e variação."""
+    anos = sorted(df["ano"].unique())[-2:]
+    if len(anos) < 2:
+        return pd.DataFrame(columns=["sede", "ano_a", "ano_b", "inscritos_a", "inscritos_b", "variacao"])
+    t = df[df["ano"].isin(anos)].groupby(["sede", "ano"]).size().unstack("ano").dropna()
+    out = pd.DataFrame({"sede": t.index, "ano_a": anos[0], "ano_b": anos[1],
+                        "inscritos_a": t[anos[0]].astype(int).values, "inscritos_b": t[anos[1]].astype(int).values})
+    out["variacao"] = out["inscritos_b"] - out["inscritos_a"]
+    return out.sort_values("variacao").reset_index(drop=True)
+
+
+# ---------------------------------------------------------------------------
+# Aba 1 — Perfil
+# ---------------------------------------------------------------------------
+INDICADORES = {
+    "% mulheres": lambda d: (d["sexo"] == "F").mean(),
+    "% pretos e pardos": lambda d: d["raca"].isin(["Preta", "Parda"]).mean(),
+    "% até 17 anos": lambda d: (d["idade_inscricao_num"] <= 17).mean(),
+    "% baixa renda": lambda d: (lambda s: s.isin(BAIXA_RENDA).mean() if len(s) else np.nan)(
+        d.loc[d["faixa_renda_per_capita"].isin(ORDEM_RENDA_PC), "faixa_renda_per_capita"]),
+    "% estuda": lambda d: (lambda s: (s == "Sim").mean() if len(s) else np.nan)(
+        d.loc[d["estuda_atualmente"].isin(["Sim", "Não"]), "estuda_atualmente"]),
+    "% já trabalhou (carteira/estágio)": lambda d: (lambda s: (s == "Sim").mean() if len(s) else np.nan)(
+        d.loc[d["trabalhou_carteira_estagio"].isin(["Sim", "Não"]), "trabalhou_carteira_estagio"]),
+}
+
+
+def heatmap_perfil(df):
+    """(percentuais por unidade, diferença para a média geral em pontos percentuais)."""
+    pct = pd.DataFrame({nome: df.groupby("sede").apply(f, include_groups=False) for nome, f in INDICADORES.items()}) * 100
+    geral = pd.Series({nome: f(df) for nome, f in INDICADORES.items()}) * 100
+    return pct.round(1), (pct - geral).round(1)
+
+
+# ---------------------------------------------------------------------------
+# Aba 2 — Renda e moradia
+# ---------------------------------------------------------------------------
+def bullet(df) -> tuple[pd.DataFrame, float]:
+    g = pct_baixa_renda_por_unidade(df).sort_values("pct_baixa_renda")
+    media = float(g["pct_baixa_renda"].mean()) if len(g) else np.nan
+    return g, media
+
+
+def renda_pc_100(df) -> pd.DataFrame:
+    q = base_questionario(df)
+    r = q[q["faixa_renda_per_capita"].isin(ORDEM_RENDA_PC)]
+    t = r.groupby(["sede", "faixa_renda_per_capita"]).size().reset_index(name="inscritos")
+    t["pct"] = (t["inscritos"] / t.groupby("sede")["inscritos"].transform("sum") * 100).round(1)
+    return t
+
+
+def composicao(df) -> pd.DataFrame:
+    """Composição média da casa por faixa de renda per capita — só unidades Minoria (DECISOES.md 7.2.52)."""
+    q = base_questionario(df)
+    q = q[q["colunasQuantidade"].eq("Minoria") & q["faixa_renda_per_capita"].isin(ORDEM_RENDA_PC)]
+    cols = {"criancas_0_3_num": "Crianças 0–3", "criancas_4_12_num": "Crianças 4–12",
+            "adolescentes_13_18_num": "Adolescentes 13–18", "idosos_65_mais_num": "Idosos 65+",
+            "pessoas_deficiencia_casa_num": "Pessoas com deficiência"}
+    comp = q.groupby("faixa_renda_per_capita")[list(cols)].mean().reindex(ORDEM_RENDA_PC).rename(columns=cols)
+    n = q.groupby("faixa_renda_per_capita").size().reindex(ORDEM_RENDA_PC)
+    comp = comp.round(2).reset_index().melt(id_vars="faixa_renda_per_capita", var_name="membro", value_name="media")
+    comp["casas"] = comp["faixa_renda_per_capita"].map(n)
+    return comp
+
+
+# ---------------------------------------------------------------------------
+# Aba 3 — Escolaridade
+# ---------------------------------------------------------------------------
+def sankey(df):
+    """(rótulos dos nós, links como DataFrame origem/destino/valor por índice)."""
+    q = base_questionario(df)
+    q = q[q["estuda_atualmente"].isin(["Sim", "Não"]) & q["escolaridade"].isin(ETAPAS)]
+    q = q.assign(etapa=q["escolaridade"].map(ETAPAS), estuda="Estuda: " + q["estuda_atualmente"],
+                 faixa="Idade " + q["faixa_etaria"])
+    nos = ["Inscritos", "Estuda: Sim", "Estuda: Não"] + ORDEM_ETAPAS + ["Idade " + f for f in ORDEM_FAIXA_ETARIA]
+    idx = {n: i for i, n in enumerate(nos)}
+    l1 = q.groupby("estuda").size().reset_index(name="valor").assign(origem="Inscritos").rename(columns={"estuda": "destino"})
+    l2 = q.groupby(["estuda", "etapa"]).size().reset_index(name="valor").rename(columns={"estuda": "origem", "etapa": "destino"})
+    l3 = q.groupby(["etapa", "faixa"]).size().reset_index(name="valor").rename(columns={"etapa": "origem", "faixa": "destino"})
+    links = pd.concat([l1, l2, l3], ignore_index=True)
+    links["s"] = links["origem"].map(idx)
+    links["t"] = links["destino"].map(idx)
+    return nos, links[["origem", "destino", "s", "t", "valor"]]
+
+
+# ---------------------------------------------------------------------------
+# Aba 4 — Experiência
+# ---------------------------------------------------------------------------
+def sunburst(df, com_informal=False) -> pd.DataFrame:
+    q = base_questionario(df)
+    q = q[q["trabalhou_carteira_estagio"].isin(["Sim", "Não"]) & q["jovem_aprendiz"].isin(["Sim", "Não"])]
+    path = ["Carteira/estágio: " + q["trabalhou_carteira_estagio"], "Jovem aprendiz: " + q["jovem_aprendiz"]]
+    cols = ["carteira", "jovem_aprendiz"]
+    if com_informal:
+        q = q[q["trabalho_informal"].isin(["Sim", "Não"])]
+        path = [p.loc[q.index] for p in path] + ["Informal: " + q["trabalho_informal"]]
+        cols.append("informal")
+    t = pd.concat(path, axis=1, keys=cols).value_counts().reset_index(name="inscritos")
+    return t
+
+
+def _chave(t: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", str(t)) if not unicodedata.combining(c)).lower()
+
+
+def area_curso(texto: str) -> str:
+    k = _chave(texto)
+    for area, padrao in AREAS_CURSO:
+        if re.search(padrao, k):
+            return area
+    return "Outros"
+
+
+def cursos(df):
+    """(contagem por área, exemplos de respostas por área)."""
+    q = base_questionario(df)
+    t = q.loc[q["curso_profissionalizante"].eq("Sim"), "curso_profissionalizante_detalhe"]
+    t = t[~t.isin(ROTULOS) & t.ne("")]
+    areas = t.map(area_curso)
+    cont = areas.value_counts().rename_axis("area").reset_index(name="inscritos").sort_values("inscritos")
+    exemplos = pd.DataFrame({"area": areas, "resposta": t})
+    return cont, exemplos
+
+
+# ---------------------------------------------------------------------------
+# Aba 5 — Território: dados prontos para o mapa (Parte 2)
+# ---------------------------------------------------------------------------
+def pct_baixa_renda_por_local(df, nivel) -> pd.DataFrame:
+    q = base_questionario(df)
+    r = q[q["faixa_renda_per_capita"].isin(ORDEM_RENDA_PC) & ~q[nivel].isin(ROTULOS) & q[nivel].ne("")]
+    return r.groupby(nivel)["faixa_renda_per_capita"].agg(
+        lambda s: round(s.isin(BAIXA_RENDA).mean() * 100, 1)).rename("pct_baixa_renda").reset_index()
+
+
+def territorio_municipios(df) -> pd.DataFrame:
+    """Uma linha por município: inscritos e % de baixa renda (para o mapa de símbolos proporcionais)."""
+    d = df[~df["cidade"].isin(ROTULOS) & df["cidade"].ne("")]
+    g = d.groupby(["cidade", "uf"]).size().reset_index(name="inscritos")
+    return g.merge(pct_baixa_renda_por_local(df, "cidade"), on="cidade", how="left")
+
+
+def territorio_bairros(df, cidade="Porto Alegre") -> pd.DataFrame:
+    """Uma linha por bairro da cidade: inscritos e % de baixa renda (para o coroplético de Porto Alegre)."""
+    d = df[df["cidade"].eq(cidade)]
+    g = d[~d["bairro"].isin(ROTULOS) & d["bairro"].ne("")].groupby("bairro").size().reset_index(name="inscritos")
+    return g.merge(pct_baixa_renda_por_local(d, "bairro"), on="bairro", how="left")
