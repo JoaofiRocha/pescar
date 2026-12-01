@@ -29,5 +29,3 @@ def mostrar(df, q):
     cont, _ = D.cursos(df)
     resposta(frases.cursos, cont)
     grafico(barras_h(cont, x="inscritos", y="area", sufixo="", titulo="Cursos já feitos, por área"), 420)
-    st.info("Planejado: **nuvem de palavras** com os nomes dos cursos escritos pelos jovens, ao lado das barras, "
-            "como ilustração (o tamanho da palavra é difícil de comparar; a análise fica nas barras).")

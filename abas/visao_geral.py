@@ -52,12 +52,19 @@ def mostrar(df, q):
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color="#c3c2b7", width=3), showlegend=False,
                                  hoverinfo="skip"))
-        fig.add_trace(go.Scatter(x=comp["inscritos_a"], y=comp["sede"], mode="markers", name=a,
-                                 marker=dict(size=11, color="#86b6ef")))
-        fig.add_trace(go.Scatter(x=comp["inscritos_b"], y=comp["sede"], mode="markers", name=b,
-                                 marker=dict(size=11, color=AZUL),
-                                 customdata=comp["variacao"],
-                                 hovertemplate="%{y}<br>" + b + ": %{x} inscritos<br>variação: %{customdata:+}<extra></extra>"))
+        # mesma dica nos dois pontos e no meio da linha (DECISOES.md 7.2.69): a, b, variação absoluta e %
+        pct = (comp["variacao"] / comp["inscritos_a"] * 100).where(comp["inscritos_a"] > 0)
+        pct_txt = [("+" if v > 0 else "") + f"{v:.0f}%".replace(".", ",") if pd.notna(v) else "—" for v in pct]
+        dados = list(zip(comp["inscritos_a"], comp["inscritos_b"], comp["variacao"], pct_txt))
+        dica = ("<b>%{y}</b><br>" + str(a) + ": %{customdata[0]} inscritos<br>" + str(b) + ": %{customdata[1]} inscritos"
+                "<br>variação: %{customdata[2]:+} (%{customdata[3]})<extra></extra>")
+        fig.add_trace(go.Scatter(x=(comp["inscritos_a"] + comp["inscritos_b"]) / 2, y=comp["sede"], mode="markers",
+                                 marker=dict(size=18, opacity=0), customdata=dados, hovertemplate=dica,
+                                 showlegend=False))   # ponto invisível no meio: passar o mouse na linha mostra a dica
+        fig.add_trace(go.Scatter(x=comp["inscritos_a"], y=comp["sede"], mode="markers", name=str(a),
+                                 marker=dict(size=11, color="#86b6ef"), customdata=dados, hovertemplate=dica))
+        fig.add_trace(go.Scatter(x=comp["inscritos_b"], y=comp["sede"], mode="markers", name=str(b),
+                                 marker=dict(size=11, color=AZUL), customdata=dados, hovertemplate=dica))
         fig.update_layout(xaxis_title="Inscritos", yaxis=dict(categoryorder="array", categoryarray=list(comp["sede"])),
                           legend=dict(orientation="h", y=1.05))
         grafico(fig, max(350, 26 * len(comp) + 100))
